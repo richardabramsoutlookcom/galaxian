@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galaxian</title>
 <style>
   html, body {
@@ -29,12 +30,76 @@
     display: block; box-shadow: none;
     width: 100vw; height: 100vh;
   }
+  /* Touch layout uses the actual available viewport, not a device model. */
+  #touch-controls[hidden], #touch-controls button[hidden] { display: none; }
+  body.touch-ui {
+    box-sizing: border-box;
+    width: 100%; height: 100vh; height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+    display: block;
+    overscroll-behavior: none;
+  }
+  body.touch-ui #wrap {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    align-items: stretch; gap: 0; min-height: 0;
+  }
+  body.touch-ui #stage {
+    flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  body.touch-ui canvas { display: block; box-shadow: none; touch-action: none; }
+  body.touch-ui #help { display: none; }
+  #touch-controls {
+    box-sizing: border-box; flex: 0 0 auto;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(48px, auto));
+    gap: 6px; padding: 8px;
+    background: #10141d; border-top: 1px solid #30455b;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #touch-controls button {
+    min-width: 0; min-height: 48px; padding: 4px;
+    border: 1px solid #476581; border-radius: 9px;
+    color: #e9f5ff; background: #1c293b; font: 600 13px system-ui, sans-serif;
+    touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  #touch-controls button[data-action="fire"] { background: #613040; border-color: #f08090; }
+  #touch-controls button:active { background: #446986; }
+  #touch-controls button:disabled { opacity: .4; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    body.touch-ui #wrap { flex-direction: row; }
+    #touch-controls {
+      width: clamp(150px, 26vw, 250px);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(44px, 1fr));
+      border-top: 0; border-left: 1px solid #30455b;
+    }
+    #touch-controls button { min-height: 44px; }
+  }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <canvas id="screen" width="224" height="256"></canvas>
+  <div id="stage"><canvas id="screen" width="224" height="256"></canvas></div>
   <div id="help">&#9668;&#9658; move &nbsp;&middot;&nbsp; SPACE fire &nbsp;&middot;&nbsp; C / X hold &nbsp;&middot;&nbsp; 1 / 2 start &nbsp;&middot;&nbsp; V version &nbsp;&middot;&nbsp; P pause &nbsp;&middot;&nbsp; M sound &nbsp;&middot;&nbsp; <b style="color:#7fe6ff">K rebind keys</b></div>
+  <div id="touch-controls" role="group" aria-label="Touch game controls" hidden>
+    <button type="button" data-action="left" data-modes="game" aria-label="Move left">&#9664; Left</button>
+    <button type="button" data-action="right" data-modes="game" aria-label="Move right">Right &#9654;</button>
+    <button type="button" data-action="fire" data-modes="game">Fire</button>
+    <button type="button" data-action="pause" data-modes="game">Pause</button>
+    <button type="button" data-action="cycle" data-modes="game" data-x="true">Cycle pod</button>
+    <button type="button" data-action="use" data-modes="game" data-x="true">Use pod</button>
+    <button type="button" data-action="prev" data-modes="select skill">Previous</button>
+    <button type="button" data-action="next" data-modes="select skill">Next</button>
+    <button type="button" data-action="confirm" data-modes="select skill">Select</button>
+    <button type="button" data-action="back" data-modes="skill keys">Back</button>
+    <button type="button" data-action="start1" data-modes="lobby">1 player</button>
+    <button type="button" data-action="start2" data-modes="lobby">2 players</button>
+    <button type="button" data-action="version" data-modes="lobby">Version</button>
+    <button type="button" data-action="mute" data-modes="select skill lobby game keys">Sound on</button>
+  </div>
 </div>
 <script>
 /*__ART__*/

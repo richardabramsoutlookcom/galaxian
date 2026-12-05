@@ -1310,5 +1310,78 @@ check('X lays out cockpit wings on a wide window but folds them on a narrow one'
             && a.panel > b.panel;
       })());
 
+
+console.log('\ntouch input');
+const tb = makeSandbox(42);
+const tr = src => vm.runInContext(src, tb);
+check('touch previews every version and confirms', tr(`
+  (() => {
+    const seen = new Set();
+    for (let i = 0; i < 4; i++) { seen.add(S.skin); touchCommand('next'); }
+    touchCommand('confirm');
+    return seen.size === 4 && S.mode === MODE.ATTRACT;
+  })()
+`));
+check('touch can interrupt attract demo and start one player', tr(`
+  applySkin('retro'); startDemo(); touchCommand('start1');
+  S.mode === MODE.READY && !S.demo && !S.twoPlayer
+`));
+check('touch movement and firing work simultaneously in all skins', tr(`
+  (() => {
+    for (const skin of SKINS) {
+      clearTouch(); applySkin(skin); startGame(false); S.mode = MODE.PLAY;
+      S.binds.left = ['', '']; S.binds.fire = ['', ''];
+      const before = S.px;
+      touchPress(1, 'left'); touchPress(2, 'fire');
+      update();
+      if (!(S.px < before && S.pshots.length > 0)) return false;
+      touchRelease(1);
+      if (held('left') || !held('fire')) return false;
+      touchRelease(2);
+      if (held('fire')) return false;
+    }
+    return true;
+  })()
+`));
+check('multiple pointers own independent holds; release does not clear keyboard', tr(`
+  clearTouch(); S.binds = defaultBinds(); S.mode = MODE.PLAY;
+  keys.ArrowRight = true;
+  touchPress(3, 'right'); touchPress(4, 'right'); touchRelease(3);
+  const a = held('right'); touchRelease(4);
+  const b = held('right'); keys.ArrowRight = false;
+  a && b && !held('right')
+`));
+check('pause clears touch holds and resume does not restore them', tr(`
+  touchPress(5, 'left'); touchCommand('pause');
+  const p = S.paused && !held('left');
+  touchCommand('resume'); // unsupported command must be harmless
+  touchCommand('pause');
+  p && !S.paused && !held('left')
+`));
+check('touch X skill selection preserves two-player request', tr(`
+  applySkin('x'); startAttract(); touchCommand('start2');
+  const before = S.skill; touchCommand('next'); 
+  const changed = S.mode === MODE.SKILL && S.skill !== before;
+  touchCommand('confirm');
+  changed && S.twoPlayer && S.mode === MODE.READY
+`));
+check('touch X cycle and use invoke existing pod and escalation rules', tr(`
+  S.mode = MODE.PLAY; S.hold = ['beam', 'shield']; S.holdSel = 0;
+  touchCommand('cycle'); const selected = S.holdSel === 1;
+  touchCommand('use');
+  selected && S.shield === 1 && S.hold.length === 1 &&
+  Object.values(S.eup).reduce((a,b) => a+b, 0) === 1
+`));
+check('touch pod commands are inert in classic versions', tr(`
+  applySkin('retro'); startGame(false); S.mode = MODE.PLAY;
+  S.hold = ['beam', 'shield']; S.holdSel = 0;
+  touchCommand('cycle'); touchCommand('use');
+  S.holdSel === 0 && S.hold.length === 2 && S.weapon === 0
+`));
+check('touch cancel cleanup does not change score or bindings', tr(`
+  touchPress(9, 'right'); const score = P().score; const bindsBefore = JSON.stringify(S.binds);
+  clearTouch(); !held('right') && P().score === score && JSON.stringify(S.binds) === bindsBefore
+`));
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

@@ -52,16 +52,23 @@ remembered.
 | `M` | sound on/off |
 | `K` | **key bindings** — every row above is rebindable |
 
-Click the page once before playing — browsers won't start audio until you do.
+Click or tap the page once before playing — browsers won't start audio until you do.
 
-**Keyboard only.** There are no touch controls, so it renders on a phone but
-cannot be played on one.
+**Touchscreen play.** Touch-capable devices (including folded and unfolded
+phones) show a control panel outside the playfield. Use Previous / Next and
+Select to choose a version, then 1 player or 2 players to start. X also offers
+skill selection and separate Cycle pod / Use pod buttons. Hold Left or Right
+and Fire simultaneously with two fingers; firing follows the existing shot
+limit or cooldown. Pause and Sound work on touch, and all physical keyboard
+bindings still work. The keyboard binding editor still requires a keyboard;
+Back exits it on touch. The layout responds to orientation, available viewport
+and safe areas; short landscape screens place the controls beside the game.
 
 ### Hosting it
 
 The repo is ready to deploy to Vercel as-is: point a project at it, take every
 default, and it works. There is no build step, no framework and no serverless
-function — the whole game is one static 247 KB file with no external references
+function — the whole game is one static HTML file with no external references
 and no network calls of any kind.
 
 `vercel.json` rewrites `/` to `/galaxian.html` so the root serves the game, and
@@ -434,7 +441,7 @@ ROM addresses are cited in the source next to the code they explain.
 
 ```sh
 python3 build/build.py        # -> galaxian.html
-node build/selftest.js        # 144 rule checks
+node build/selftest.js        # rule checks, including touch
 ```
 
 | Path | |
@@ -518,5 +525,5 @@ convoy holds a rigid shape for the whole run, and that bombs are only ever
 released at the ROM's exact heights.
 
 ```
-144 passed, 0 failed
+node build/selftest.js
 ```

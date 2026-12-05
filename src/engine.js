@@ -466,14 +466,17 @@ function sizeFull(R) {
   if (typeof innerWidth !== 'number' || typeof innerHeight !== 'number') return;
   const dpr = Math.min(2, (typeof devicePixelRatio === 'number'
                             ? devicePixelRatio : 1) || 1);
-  const w = Math.max(480, Math.round(innerWidth * dpr));
-  const h = Math.max(320, Math.round(innerHeight * dpr));
+  const area = touchSize();
+  const cssW = area ? area.w : innerWidth;
+  const cssH = area ? area.h : innerHeight;
+  const w = Math.max(area ? 1 : 480, Math.round(cssW * dpr));
+  const h = Math.max(area ? 1 : 320, Math.round(cssH * dpr));
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w; canvas.height = h;
     if (R.resize) R.resize(w, h);
   }
-  canvas.style.width = innerWidth + 'px';
-  canvas.style.height = innerHeight + 'px';
+  canvas.style.width = cssW + 'px';
+  canvas.style.height = cssH + 'px';
 }
 
 // Effect hooks.  The arcade renderer ignores them; the modern ones turn them
@@ -1313,6 +1316,9 @@ function afterDeath() {
 //  on the key-bindings screen and remembered in localStorage.
 // -------------------------------------------------------------------------
 const keys = Object.create(null);
+// Touch holds are independent of keyboard bindings and owned by pointer ID.
+const touchHeld = new Map();
+let touchUI = null;
 
 const ACTIONS = [
   { key: 'left',    name: 'LEFT' },
@@ -1376,6 +1382,7 @@ const bound = (action, code) => {
 };
 // Is any key bound to that action currently held down?
 const held = action => {
+  for (const a of touchHeld.values()) if (a === action) return true;
   const v = binds(action);
   if (!v) return false;
   return !!((v[0] && keys[v[0]]) || (v[1] && keys[v[1]]));
@@ -1475,10 +1482,16 @@ function onKey(e, down) {
   if (!down) return;
 
   audioInit();
+  handleInput(c);
+}
+
+// Keyboard codes and direct touch actions share the same menu/rule handlers.
+function handleInput(c, action = null) {
+  const matches = a => action === null ? bound(a, c) : a === action;
   // the bindings screen sees every key first, or capturing M would mute
   if (S.mode === MODE.KEYS) { keysScreenKey(c); return; }
-  if (bound('mute', c)) { toggleMute(); return; }
-  if (bound('pause', c) && (S.mode === MODE.PLAY || S.paused)) {
+  if (matches('mute')) { toggleMute(); return; }
+  if (matches('pause') && (S.mode === MODE.PLAY || S.paused)) {
     S.paused = !S.paused; return;
   }
   if (c === 'KeyK' && (S.mode === MODE.SELECT || S.mode === MODE.ATTRACT
@@ -1495,8 +1508,8 @@ function onKey(e, down) {
       // cycle through however many versions there are, in both directions
       S.selIdx = (S.selIdx + (fwd ? 1 : SKINS.length - 1)) % SKINS.length;
       applySkin(SKINS[S.selIdx]);
-    } else if (c === 'Enter' || c === 'Space' || bound('start1', c)
-               || bound('start2', c)) {
+    } else if (c === 'Enter' || c === 'Space' || matches('start1')
+               || matches('start2')) {
       applySkin(SKINS[S.selIdx]);
       startAttract();
     }
@@ -1509,9 +1522,9 @@ function onKey(e, down) {
     if (back || fwd) {
       S.skill = (S.skill + (fwd ? 1 : SKILLS.length - 1)) % SKILLS.length;
       saveSkill(S.skill);
-    } else if (c === 'Enter' || c === 'Space' || bound('start1', c)
-               || bound('start2', c)) {
-      if (bound('start2', c)) S.pendingTwo = true;
+    } else if (c === 'Enter' || c === 'Space' || matches('start1')
+               || matches('start2')) {
+      if (matches('start2')) S.pendingTwo = true;
       startGame(S.pendingTwo);
     } else if (c === 'Escape' || c === 'KeyB') {
       startAttract();
@@ -1519,11 +1532,11 @@ function onKey(e, down) {
     return;
   }
   if (S.mode === MODE.ATTRACT || S.mode === MODE.OVER) {
-    const two = bound('start2', c);
-    if (bound('start1', c) || c === 'Enter' || two) {
+    const two = matches('start2');
+    if (matches('start1') || c === 'Enter' || two) {
       if (xr()) { S.pendingTwo = two; S.mode = MODE.SKILL; S.timer = 0; }
       else startGame(two);
-    } else if (bound('version', c)) {          // step version from the attract
+    } else if (matches('version')) {          // step version from the attract
       S.selIdx = (S.selIdx + 1) % SKINS.length;
       applySkin(SKINS[S.selIdx]);
     }
@@ -1533,15 +1546,135 @@ function onKey(e, down) {
   // have to be separate -- if cycling also spent, you could never look through
   // the hold without emptying it.
   if (xr()) {
-    if (bound('cycle', c)) { cycleHold(1); return; }
-    if (bound('use', c)) { useHold(); return; }
+    if (matches('cycle')) { cycleHold(1); return; }
+    if (matches('use')) { useHold(); return; }
   }
-  if (bound('fire', c)) firePlayer();
+  if (matches('fire')) firePlayer();
 }
 
 if (typeof addEventListener === 'function') {
   addEventListener('keydown', e => onKey(e, true));
   addEventListener('keyup', e => onKey(e, false));
+}
+
+// Touch controls use semantic actions even if a physical key is unbound.
+function touchMode() {
+  if (S.demo || S.mode === MODE.ATTRACT || S.mode === MODE.OVER) return 'lobby';
+  if (S.mode === MODE.SELECT) return 'select';
+  if (S.mode === MODE.SKILL) return 'skill';
+  if (S.mode === MODE.KEYS) return 'keys';
+  return 'game';
+}
+function touchRelease(id) { touchHeld.delete(id); }
+function clearTouch() { touchHeld.clear(); }
+function touchPress(id, action) {
+  if (touchMode() !== 'game' || S.paused ||
+      !['left', 'right', 'fire'].includes(action) || touchHeld.has(id)) return;
+  const already = held(action);
+  touchHeld.set(id, action);
+  // A quick tap still fires once even between two simulation ticks.
+  if (action === 'fire' && !already) firePlayer();
+}
+function touchCommand(action) {
+  audioInit();
+  const mode = touchMode();
+  if (action === 'mute') { toggleMute(); return; }
+  if (mode === 'keys') {
+    if (action === 'back') keysScreenKey('Escape');
+    return;
+  }
+  if (mode === 'select' || mode === 'skill') {
+    const code = { prev: 'ArrowLeft', next: 'ArrowRight',
+                   confirm: 'Enter', back: 'Escape' }[action];
+    if (code && (action !== 'back' || mode === 'skill')) handleInput(code, 'menu');
+    return;
+  }
+  if (mode === 'lobby') {
+    if (!['start1', 'start2', 'version'].includes(action)) return;
+    if (S.demo) { S.paused = false; startAttract(); }
+    handleInput('', action);
+    return;
+  }
+  if (action === 'pause') {
+    clearTouch();
+    handleInput('', action);
+  } else if (!S.paused && S.mode === MODE.PLAY && xr() &&
+             (action === 'cycle' || action === 'use')) {
+    handleInput('', action);
+  }
+}
+function syncTouchUI() {
+  if (!touchUI) return;
+  const mode = touchMode();
+  const signature = [mode, S.skin, S.paused, S.muted, S.mode === MODE.PLAY].join('/');
+  if (signature === touchUI.signature) return;
+  if (mode !== touchUI.mode || S.paused) clearTouch();
+  touchUI.mode = mode;
+  touchUI.signature = signature;
+  for (const b of touchUI.buttons) {
+    const a = b.dataset.action;
+    b.hidden = !(b.dataset.modes.split(' ').includes(mode) &&
+                 (!b.dataset.x || xr()));
+    b.disabled = mode === 'game' && (a === 'pause'
+      ? S.mode !== MODE.PLAY && !S.paused
+      : a !== 'mute' && S.paused);
+    if (a === 'pause') b.textContent = S.paused ? 'Resume' : 'Pause';
+    if (a === 'mute') b.textContent = S.muted ? 'Sound off' : 'Sound on';
+  }
+}
+function initTouchUI() {
+  // Headless rendering has no real DOM; desktop keeps its existing layout.
+  if (typeof document.querySelector !== 'function' || !document.body) return;
+  const coarse = typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
+  if (!coarse && !(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) return;
+  const panel = document.querySelector('#touch-controls');
+  const stage = document.querySelector('#stage');
+  if (!panel || !stage) return;
+  touchUI = { stage, buttons: Array.from(panel.querySelectorAll('button')),
+              mode: '', signature: '' };
+  document.body.classList.add('touch-ui');
+  panel.hidden = false;
+  for (const b of touchUI.buttons) {
+    const a = b.dataset.action;
+    if (['left', 'right', 'fire'].includes(a)) {
+      b.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        audioInit();
+        b.setPointerCapture(ev.pointerId);
+        touchPress(ev.pointerId, a);
+      });
+      for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        b.addEventListener(name, ev => touchRelease(ev.pointerId));
+      }
+      // Accessible activation (including an external keyboard).
+      b.addEventListener('click', ev => {
+        if (ev.detail !== 0) return;
+        audioInit();
+        touchPress(-1, a);
+        setTimeout(() => touchRelease(-1), 100);
+      });
+    } else {
+      b.addEventListener('click', () => { touchCommand(a); syncTouchUI(); });
+    }
+  }
+  panel.addEventListener('contextmenu', ev => ev.preventDefault());
+  addEventListener('blur', clearTouch);
+  addEventListener('pagehide', clearTouch);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTouch();
+  });
+  // Layout changes can occur without a window resize, e.g. unfolding or
+  // Safari's browser chrome changing the available viewport.
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => { clearTouch(); fitCanvas(); });
+    observer.observe(stage);
+  }
+}
+function touchSize() {
+  if (!touchUI) return null;
+  return { w: Math.max(1, touchUI.stage.clientWidth),
+           h: Math.max(1, touchUI.stage.clientHeight) };
 }
 
 // A small pilot so the attract mode plays itself, as the cabinet does.
@@ -2140,13 +2273,17 @@ function fitCanvas() {
   if (typeof innerWidth !== 'number') return;
   const R = renderer();
   if (R && R.FULL) { sizeFull(R); return; }   // X takes the whole window
-  const s = Math.max(1, Math.floor(Math.min((innerWidth - 24) / W,
-                                            (innerHeight - 56) / H)));
+  const area = touchSize();
+  // On touch screens fit the available area, including fractional scaling
+  // when an integer-sized portrait playfield would waste or exceed space.
+  const s = area ? Math.min(area.w / W, area.h / H)
+    : Math.max(1, Math.floor(Math.min((innerWidth - 24) / W,
+                                      (innerHeight - 56) / H)));
   canvas.style.width = (W * s) + 'px';
   canvas.style.height = (H * s) + 'px';
 }
 if (typeof addEventListener === 'function') {
-  addEventListener('resize', fitCanvas);
+  addEventListener('resize', () => { clearTouch(); fitCanvas(); });
   // the browser will not start audio until the page has been interacted with
   addEventListener("pointerdown", () => audioInit());
   fitCanvas();
@@ -2161,8 +2298,10 @@ S.binds = loadBinds();
 S.skill = loadSkill();
 S.skin = loadSkin();
 S.selIdx = Math.max(0, SKINS.indexOf(S.skin));
+initTouchUI();
 applySkin(S.skin);
 S.mode = MODE.SELECT;
+syncTouchUI();
 
 const STEP = 1000 / 60;
 let acc = 0, last = 0;
@@ -2173,6 +2312,7 @@ function frame(now) {
   last = now;
   let guard = 0;
   while (acc >= STEP && guard++ < 4) { update(); acc -= STEP; }
+  syncTouchUI();
   render();
   requestAnimationFrame(frame);
 }
