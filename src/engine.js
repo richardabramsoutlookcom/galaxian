@@ -1655,7 +1655,13 @@ function initTouchUI() {
         setTimeout(() => touchRelease(-1), 100);
       });
     } else {
-      b.addEventListener('click', () => { touchCommand(a); syncTouchUI(); });
+      b.addEventListener('click', ev => {
+        // A tapped menu button must not retain focus and also activate when
+        // the player subsequently presses a physical Enter or Space key.
+        if (ev.detail > 0) b.blur();
+        touchCommand(a);
+        syncTouchUI();
+      });
     }
   }
   panel.addEventListener('contextmenu', ev => ev.preventDefault());

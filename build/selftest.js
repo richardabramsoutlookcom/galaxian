@@ -1383,5 +1383,53 @@ check('touch cancel cleanup does not change score or bindings', tr(`
   clearTouch(); !held('right') && P().score === score && JSON.stringify(S.binds) === bindsBefore
 `));
 
+
+check('touch layout fits portrait, unfolded and short landscape stages', tr(`
+  (() => {
+    for (const [w,h] of [[320,470],[951,530],[500,280],[180,210]]) {
+      touchUI = { stage: { clientWidth:w, clientHeight:h } };
+      for (const skin of SKINS) {
+        applySkin(skin);
+        const cw = parseFloat(canvas.style.width), ch = parseFloat(canvas.style.height);
+        if (!(cw <= w + 0.01 && ch <= h + 0.01 && cw > 0 && ch > 0)) return false;
+        if (skin === 'x' && (cw !== w || ch !== h ||
+            Math.abs(canvas.width / canvas.height - w / h) > 0.01)) return false;
+        if (skin !== 'x' && Math.abs(cw / ch - W / H) > 0.0001) return false;
+      }
+    }
+    touchUI = null;
+    return true;
+  })()
+`));
+check('touch controls expose only actions for the current mode and skin', tr(`
+  (() => {
+    const b = (action,modes,x) => ({dataset:{action,modes,x}, hidden:false, disabled:false});
+    const left = b('left','game'), pod = b('use','game','true'),
+          start = b('start1','lobby'), next = b('next','select skill'),
+          pause = b('pause','game'), mute = b('mute','select skill lobby game keys');
+    touchUI = {stage:{clientWidth:400,clientHeight:500}, buttons:[left,pod,start,next,pause,mute]};
+    applySkin('retro'); S.mode = MODE.SELECT; syncTouchUI();
+    const chooser = !next.hidden && left.hidden && start.hidden;
+    startAttract(); syncTouchUI();
+    const lobby = !start.hidden && next.hidden && left.hidden;
+    startGame(false); S.mode = MODE.PLAY; syncTouchUI();
+    const classic = !left.hidden && pod.hidden && start.hidden;
+    applySkin('x'); syncTouchUI();
+    const modern = !pod.hidden;
+    touchPress(10,'left'); touchCommand('pause'); syncTouchUI();
+    const paused = left.disabled && pod.disabled && !pause.disabled && !mute.disabled &&
+                   pause.textContent === 'Resume' && !held('left');
+    touchCommand('pause'); syncTouchUI();
+    const resumed = !left.disabled && pause.textContent === 'Pause';
+    touchUI = null;
+    return chooser && lobby && classic && modern && paused && resumed;
+  })()
+`));
+check('touch audio toggle preserves mode and can be reversed', tr(`
+  const mutedBefore = S.muted, modeBefore = S.mode;
+  touchCommand('mute'); const toggled = S.muted !== mutedBefore && S.mode === modeBefore;
+  touchCommand('mute'); toggled && S.muted === mutedBefore
+`));
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

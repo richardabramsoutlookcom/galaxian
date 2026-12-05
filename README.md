@@ -441,7 +441,7 @@ ROM addresses are cited in the source next to the code they explain.
 
 ```sh
 python3 build/build.py        # -> galaxian.html
-node build/selftest.js        # rule checks, including touch
+node build/selftest.js        # 156 rule checks, including touch
 ```
 
 | Path | |
@@ -525,5 +525,5 @@ convoy holds a rigid shape for the whole run, and that bombs are only ever
 released at the ROM's exact heights.
 
 ```
-node build/selftest.js
+156 passed, 0 failed
 ```
